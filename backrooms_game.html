@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BACKROOMS: THE LOST LEVEL</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#11120d;color:#f5edcf;font-family:system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:14px}h1{font-size:clamp(22px,5vw,34px);margin:4px 0}p{line-height:1.6}
+.panel{background:#222319;border:1px solid #514b2d;border-radius:14px;padding:12px;margin:10px 0}
+canvas{display:block;width:100%;aspect-ratio:16/9;background:#25251d;border:2px solid #766b3b;border-radius:10px;image-rendering:pixelated}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+button{background:#b7a65c;color:#17160e;border:0;border-radius:9px;padding:11px 15px;font-weight:700;font-size:15px;cursor:pointer}
+button.secondary{background:#444533;color:#fff4c9;border:1px solid #77704a}
+#msg{min-height:48px;color:#f7e7a4}#stats{font-variant-numeric:tabular-nums;color:#d8d0a9}
+.controls{display:grid;grid-template-columns:repeat(3,58px);gap:6px;justify-content:center;margin-top:10px}
+.controls button{padding:12px 0;font-size:18px;touch-action:none}
+.controls button.blank{visibility:hidden}
+small{color:#bdb99f}.hidden{display:none}
+</style>
+</head>
+<body><main>
+<div class="row"><div><small>HORROR EXPLORATION GAME</small><h1>BACKROOMS: THE LOST LEVEL</h1></div><button id="restart" class="secondary">最初から</button></div>
+<p>黄色い迷路から脱出しよう。倉庫で<strong>古い鍵</strong>を見つけて、非常口を開けよう。何かが近づいている……。</p>
+<div class="panel">
+<canvas id="game" width="800" height="450" aria-label="バックルームの3D風ゲーム画面"></canvas>
+<div class="row"><span id="stats">場所：黄色い迷路　鍵：なし</span><span>操作：WASD / 矢印キー</span></div>
+<p id="msg" role="status">探索開始。壁にぶつからないように進もう。</p>
+<div class="row"><button id="interact">調べる / 扉を開ける</button><button id="help" class="secondary">遊び方</button></div>
+<div class="controls" aria-label="タッチ操作">
+<button class="blank"> </button><button data-key="ArrowUp">▲</button><button class="blank"> </button>
+<button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button>
+</div>
+<small>スマホ・タブレットは画面下のボタンでも操作できます。</small>
+</div>
+<div class="panel"><strong>ミッション</strong><ol><li>迷路を探索して倉庫を見つける</li><li>倉庫の奥で鍵を入手する</li><li>非常口まで戻り、鍵で脱出する</li></ol></div>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const msg=document.getElementById('msg'),stats=document.getElementById('stats');
+const map=[
+"################",
+"#......#.......#",
+"#.##...#..###..#",
+"#......#.......#",
+"###.####.##.##.#",
+"#..............#",
+"#..####.####...#",
+"#......#.......#",
+"#.####.#.####..#",
+"#......#.......#",
+"#..##.....##...#",
+"#......#.......#",
+"################"
+];
+const W=map[0].length,H=map.length;
+let px=2.5,py=2.5,angle=0,hasKey=false,won=false,monster=0,steps=0;
+const exit={x:14.4,y:11.4},keySpot={x:12.5,y:5.5};
+function wall(x,y){let ix=Math.floor(x),iy=Math.floor(y);return iy<0||iy>=H||ix<0||ix>=W||map[iy][ix]==='#'}
+function say(t){msg.textContent=t}
+function move(a,forward){if(won)return;let nx=px+Math.cos(a)*forward*.13,ny=py+Math.sin(a)*forward*.13;if(!wall(nx+.17*Math.sign(forward*Math.cos(a)),py))px=nx;if(!wall(px,ny+.17*Math.sign(forward*Math.sin(a))))py=ny;steps++;if(steps%90===0){monster=Math.min(4,monster+1);if(monster>=3)say("遠くで、何かが動く音がした……。");}}
+function cast(){
+ const w=canvas.width,h=canvas.height;
+ ctx.fillStyle='#77704b';ctx.fillRect(0,0,w,h/2);
+ ctx.fillStyle='#514b32';ctx.fillRect(0,h/2,w,h/2);
+ for(let x=0;x<w;x++){
+  let ray=angle+(x/w-.5)*1.12,dist=0,hit=false;
+  while(dist<18&&!hit){dist+=.025;hit=wall(px+Math.cos(ray)*dist,py+Math.sin(ray)*dist)}
+  let corrected=dist*Math.cos(ray-angle),height=Math.min(h, h/(corrected*.78));
+  let shade=Math.max(18,150-corrected*15);
+  ctx.fillStyle=`rgb(${shade|0},${(shade*.91)|0},${(shade*.55)|0})`;
+  ctx.fillRect(x,(h-height)/2,1,height);
+  if(x%80===0){ctx.fillStyle='rgba(255,238,150,.08)';ctx.fillRect(x,0,1,h)}
+ }
+ // ceiling lights
+ ctx.fillStyle='rgba(255,255,205,.72)';
+ for(let i=0;i<4;i++){let x=(i*223+100)%w;ctx.fillRect(x,25,55,5)}
+ // slight vignette
+ let g=ctx.createRadialGradient(w/2,h/2,50,w/2,h/2,w*.7);g.addColorStop(0,'transparent');g.addColorStop(1,'rgba(0,0,0,.6)');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ // reticle
+ ctx.strokeStyle='#eee6bd';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w/2-8,h/2);ctx.lineTo(w/2+8,h/2);ctx.moveTo(w/2,h/2-8);ctx.lineTo(w/2,h/2+8);ctx.stroke();
+ if(monster>=4&&!won){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,w,h);ctx.fillStyle='#e7d9a6';ctx.font='bold 25px sans-serif';ctx.textAlign='center';ctx.fillText('何かが近くにいる……',w/2,h/2+90)}
+ if(won){ctx.fillStyle='rgba(0,0,0,.72)';ctx.fillRect(0,0,w,h);ctx.fillStyle='#f4e8b4';ctx.textAlign='center';ctx.font='bold 42px sans-serif';ctx.fillText('ESCAPED!',w/2,h/2);ctx.font='20px sans-serif';ctx.fillText('LEVEL 0 CLEAR',w/2,h/2+38)}
+ stats.textContent=`位置：${px.toFixed(1)}, ${py.toFixed(1)}　鍵：${hasKey?'あり':'なし'}`;
+}
+function interact(){
+ if(won)return;
+ let d=Math.hypot(px-keySpot.x,py-keySpot.y);
+ if(!hasKey&&d<1.25){hasKey=true;say('🔑 古い鍵を見つけた！非常口まで戻ろう。');return}
+ let de=Math.hypot(px-exit.x,py-exit.y);
+ if(de<1.5){if(hasKey){won=true;say('脱出成功！BACKROOMSから抜け出した！');}else say('扉には鍵がかかっている。倉庫で鍵を探そう。');return}
+ if(d<2.2&&!hasKey){say('棚のあたりから金属音がする。もう少し近づいて調べよう。');return}
+ say('周りを調べたが、今は何も見つからない。');
+}
+const keys={};
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.key==='e'||e.key==='Enter')interact()});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function tick(){
+ if(keys['arrowleft']||keys['a'])angle-=.045;
+ if(keys['arrowright']||keys['d'])angle+=.045;
+ if(keys['arrowup']||keys['w'])move(angle,1);
+ if(keys['arrowdown']||keys['s'])move(angle,-1);
+ cast();requestAnimationFrame(tick);
+}
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k.toLowerCase()]=true});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k.toLowerCase()]=false));
+});
+document.getElementById('interact').onclick=interact;
+document.getElementById('help').onclick=()=>say('W/A/S/Dまたは矢印キーで移動・向きを変更。倉庫の近くで「調べる」を押して鍵を探そう。非常口の前でも「調べる」を押す！');
+document.getElementById('restart').onclick=()=>{px=2.5;py=2.5;angle=0;hasKey=false;won=false;monster=0;steps=0;say('探索開始。壁にぶつからないように進もう。')};
+tick();
+})();
+</script></body></html>
